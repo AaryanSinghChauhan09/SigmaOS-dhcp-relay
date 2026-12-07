@@ -1,20 +1,21 @@
-//! SigmaOS-dhcp-relay — CLI over the persistent relay store.
+//! SigmaOS-dhcp-relay CLI.
 //!
-//! Commands:
-//!   relay add <id> <name> [kind] [detail]
-//!   relay list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
+//!   sdh-relay list                     Show configured relays
+//!   sdh-relay add NAME IFACE... -s SRV [SRV...]   Add/replace a relay
+//!   sdh-relay remove NAME              Delete a relay
+//!   sdh-relay test                     Validate conf with dnsmasq --test
+//!   sdh-relay start                    Start dnsmasq relay daemon
+//!   sdh-relay stop                     Stop the relay
+//!   sdh-relay status                   Show running pid
+//!   sdh-relay conf                     Print the generated conf
 //!
-//! Store location: `--store PATH`, `$SIGMAOS_DHCP_RELAY_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/dhcp-relay.db`.
+//! Env: SIGMAOS_DHCP_RELAY_CONF, SIGMAOS_DHCP_RELAY_PIDFILE, SIGMAOS_DNSMASQ.
 
-use std::path::PathBuf;
+use std::net::Ipv4Addr;
+use std::path::Path;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use dhcp_relay::{DhcpRelay, Event, Relay};
+use dhcp_relay::{pidfile_path, start, status, stop, test_config, RelaySpec, RelayStore};
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("sigmaos-dhcp-relay: {msg}");
@@ -23,142 +24,153 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: sigmaos-dhcp-relay [--store PATH] <command>\n\
+        "usage: sigmaos-dhcp-relay <command>\n\
          \n\
          commands:\n\
-         \x20 relay add <id> <name> [kind] [detail]\n\
-         \x20 relay list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
+         \x20 list\n\
+         \x20 add NAME IFACE... -s SRV [SRV...]\n\
+         \x20 remove NAME\n\
+         \x20 test\n\
+         \x20 start\n\
+         \x20 stop\n\
+         \x20 status\n\
+         \x20 conf"
     );
     std::process::exit(2);
 }
 
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_DHCP_RELAY_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/dhcp-relay.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/dhcp-relay.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("dhcp-relay.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
-    }
-    Ok((path, rest))
+fn store() -> RelayStore {
+    RelayStore::system()
 }
 
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+fn print_relay(r: &RelaySpec) {
+    let ifaces = if r.interfaces.is_empty() {
+        "*".to_string()
+    } else {
+        r.interfaces.join(",")
+    };
+    let servers: Vec<String> = r.servers.iter().map(|s| s.to_string()).collect();
+    println!("{}\t{}\t{}", r.name, ifaces, servers.join(","));
+}
+
+fn parse_servers(args: &[String]) -> Result<Vec<Ipv4Addr>, String> {
+    args.iter()
+        .map(|s| {
+            s.parse::<Ipv4Addr>()
+                .map_err(|_| format!("invalid server address {s:?}"))
+        })
+        .collect()
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
         usage();
     }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
-    };
-    let mut store = match DhcpRelay::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
-    match cmd {
-        "relay" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_relay(Relay {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+    let store = store();
+    match args[0].as_str() {
+        "list" => match store.list() {
+            Ok(relays) => {
+                if relays.is_empty() {
+                    println!("(no relays configured)");
                 }
-            }
-            Some("list") => {
-                for it in store.relays() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
+                for r in &relays {
+                    print_relay(r);
                 }
+                ExitCode::SUCCESS
             }
-            _ => usage(),
+            Err(e) => fail(e),
         },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
-                }
+        "conf" => match std::fs::read_to_string(store.conf_path()) {
+            Ok(c) => {
+                print!("{c}");
+                ExitCode::SUCCESS
             }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
-                }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                println!("# (no relays configured)");
+                ExitCode::SUCCESS
             }
-            _ => usage(),
+            Err(e) => fail(e),
         },
-        "stats" => {
-            println!("relays: {}", store.relay_count());
-            println!("events: {}", store.event_count());
+        "add" => {
+            // add NAME IFACE... -s SRV [SRV...]
+            if args.len() < 4 {
+                return fail("usage: add NAME IFACE... -s SRV [SRV...]");
+            }
+            let name = args[1].clone();
+            let s_pos = args.iter().position(|a| a == "-s" || a == "--server");
+            let Some(sp) = s_pos else {
+                return fail("missing -s/--server");
+            };
+            if sp <= 2 || sp + 1 >= args.len() {
+                return fail("need at least one interface and one server");
+            }
+            let interfaces: Vec<String> = args[2..sp].to_vec();
+            let servers = match parse_servers(&args[sp + 1..]) {
+                Ok(v) => v,
+                Err(e) => return fail(e),
+            };
+            let spec = RelaySpec {
+                name,
+                interfaces,
+                servers,
+            };
+            match spec.validate() {
+                Ok(()) => {}
+                Err(e) => return fail(e),
+            }
+            match store.upsert(&spec) {
+                Ok(()) => {
+                    println!("relay {} configured", spec.name);
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e),
+            }
         }
+        "remove" => {
+            let Some(name) = args.get(1) else {
+                return fail("usage: remove NAME");
+            };
+            match store.remove(name) {
+                Ok(true) => {
+                    println!("relay {name} removed");
+                    ExitCode::SUCCESS
+                }
+                Ok(false) => fail(format!("relay {name:?} not found")),
+                Err(e) => fail(e),
+            }
+        }
+        "test" => match test_config(Path::new(store.conf_path())) {
+            Ok(()) => {
+                println!("configuration OK");
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(format!("dnsmasq --test failed: {e}")),
+        },
+        "start" => match start(Path::new(store.conf_path())) {
+            Ok(pid) => {
+                println!("dnsmasq relay started (pid {pid})");
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e),
+        },
+        "stop" => match stop() {
+            Ok(()) => {
+                println!("dnsmasq relay stopped");
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e),
+        },
+        "status" => match status() {
+            Some(pid) => {
+                println!("running (pid {pid}), pidfile {}", pidfile_path().display());
+                ExitCode::SUCCESS
+            }
+            None => {
+                println!("not running");
+                ExitCode::FAILURE
+            }
+        },
         _ => usage(),
     }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
-        }
-    }
-    ExitCode::SUCCESS
 }
