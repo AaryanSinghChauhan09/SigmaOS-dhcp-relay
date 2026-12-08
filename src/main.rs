@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-dhcp-relay CLI.
 //!
 //!   sdh-relay list                     Show configured relays
