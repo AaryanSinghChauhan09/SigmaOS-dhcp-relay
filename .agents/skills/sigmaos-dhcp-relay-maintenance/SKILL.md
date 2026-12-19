@@ -1,6 +1,6 @@
 ---
 name: sigmaos-dhcp-relay-maintenance
-description: Maintain SigmaOS-dhcp-relay (system): DHCP Relay
+description: "Maintain SigmaOS-dhcp-relay (system): DHCP Relay"
 ---
 
 # SigmaOS-dhcp-relay Maintenance & Parity Skill
