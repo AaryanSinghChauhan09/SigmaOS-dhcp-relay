@@ -7,7 +7,7 @@ description = "DHCP relay management via dnsmasq"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-dhcp-relay"]
 depends_on = []
 
 [maturity]
