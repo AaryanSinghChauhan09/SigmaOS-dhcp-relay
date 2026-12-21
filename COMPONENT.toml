@@ -3,7 +3,7 @@ name = "SigmaOS-dhcp-relay"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "DHCP Relay"
+description = "SigmaOS-dhcp-relay — Networking component for SigmaOS."
 upstream = []
 
 [contract]
