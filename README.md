@@ -1,6 +1,6 @@
 # SigmaOS-dhcp-relay
 
-- **Description:** DHCP Relay
+- **Description:** SigmaOS-dhcp-relay — Networking component for SigmaOS.
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~708 non-empty LOC
 - **Tests:** `tests/` present
