@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** DHCP Relay
+- **Description:** DHCP relay management via dnsmasq
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-dhcp-relay` · Version `0.1.0` · Kind `networking` · Category `Networking`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

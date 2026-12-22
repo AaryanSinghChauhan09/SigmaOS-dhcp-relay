@@ -1,6 +1,6 @@
 # SigmaOS-dhcp-relay
 
-- **Description:** SigmaOS-dhcp-relay — Networking component for SigmaOS.
+- **Description:** DHCP relay management via dnsmasq
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~708 non-empty LOC
 - **Tests:** `tests/` present
