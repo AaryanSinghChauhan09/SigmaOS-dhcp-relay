@@ -4,7 +4,7 @@ DHCP Relay
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-dhcp-relay`
 - **Maturity:** Implemented
 - **Language:** rust
 
