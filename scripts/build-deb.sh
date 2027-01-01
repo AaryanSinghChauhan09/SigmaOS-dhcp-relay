@@ -89,7 +89,7 @@ Section: utils
 Priority: optional
 Depends: libc6
 Description: DHCP relay management via dnsmasq
- DHCP relay management via dnsmasq
+ SigmaOS component: DHCP relay management via dnsmasq
 CTL
 
 PKG_DESC="$(sed -n 's/^Description: //p' "${STAGE}/DEBIAN/control" | head -1)"
