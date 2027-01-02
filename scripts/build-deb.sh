@@ -61,7 +61,7 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "${STAGE}/DEBIAN" \
          "${STAGE}/usr/bin" \
          "${STAGE}/usr/share/doc/sigmaos-dhcp-relay"
-install -m 755 "target/${TARGET_SUBDIR}${PROFILE}/SigmaOS_dhcp_relay" \
+install -m 755 "target/${TARGET_SUBDIR}${PROFILE}/SigmaOS-dhcp-relay" \
         "${STAGE}/usr/bin/sigmaos-dhcp-relay"
 install -m 644 debian/copyright \
         "${STAGE}/usr/share/doc/sigmaos-dhcp-relay/copyright"
