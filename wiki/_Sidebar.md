@@ -1,6 +1,7 @@
 ## SigmaOS-dhcp-relay
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-dhcp-relay — Development Plan
 - [dhcp-relay_Wiki](dhcp-relay_Wiki.md) — SigmaOS-dhcp-relay Component Wiki
 - [Regression-matrix](Regression-matrix.md) — SigmaOS-SigmaOS-dhcp-relay — Regression Matrix
 - [SIGMAOS-DHCP-RELAY_Wiki](SIGMAOS-DHCP-RELAY_Wiki.md) — SigmaOS-SigmaOS-dhcp-relay Component Wiki
